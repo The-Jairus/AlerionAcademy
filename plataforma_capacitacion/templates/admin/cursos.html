@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% import "admin/_curso_campos.html" as campos %}
+{% block title %}Courses{% endblock %}
+
+{% block content %}
+<header>
+  <h1>Courses</h1>
+  <p>A course is a container: create it first, then add as many modules as you need. Each module
+     carries its own material and its own exam, and all of them must be passed to complete the course.
+     {% if user.rol == 'instructor' %}You can edit and assign the courses you created.{% endif %}</p>
+</header>
+
+<details class="card plegable">
+  <summary><h2>Create course</h2>
+    <span class="resumen">Title, category, hours, validity and certificate</span></summary>
+  <div class="cuerpo">
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('admin.crear_curso') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fields">
+      <div class="full-width"><label for="titulo">Course title</label>
+        <input type="text" id="titulo" name="titulo" required></div>
+      <div class="full-width"><label for="descripcion">Description</label>
+        <textarea id="descripcion" name="descripcion" placeholder="What the person learns and why it is required"></textarea></div>
+      <div><label for="categoria">Category</label>
+        <input type="text" id="categoria" name="categoria" placeholder="Safety, Operations, Onboarding…"></div>
+      <div><label for="horas">Hours</label>
+        <input id="horas" name="horas" type="number" step="0.5" min="0.5" value="1"></div>
+      {{ campos.vigencia(None, 'n') }}
+      {{ campos.certificado(None, 'n') }}
+      <div><button class="btn gold" type="submit">Create course</button></div>
+    </div>
+  </form>
+  </div>
+</details>
+
+<div class="card">
+  <h2>{{ cursos | length }} course{{ 's' if cursos | length != 1 }}</h2>
+  {% if cursos %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Course</th><th class="num">Modules</th><th>Exams</th><th>Certificate</th>
+              <th>Training status</th><th>Last update</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for c in cursos %}
+            <tr class="{{ 'pendiente' if not c.modulos or c.sin_material or c.examen_vacio }}">
+              {# El título es un enlace. Antes solo se entraba por un botón
+                 llamado «Modules», que suena a editar contenido, así que la
+                 pantalla donde se ve quién está haciendo el curso quedaba
+                 escondida detrás de una palabra equivocada. #}
+              <td><strong><a href="{{ url_for('admin.curso_detalle', curso_id=c.id) }}">{{ c.titulo }}</a></strong>
+                {# «Hidden» va aquí y no en su propia columna: publicado es lo
+                   normal y no necesita que se le dedique ancho, oculto es la
+                   excepción y tiene que verse pegado al nombre. #}
+                {% if not c.activo %}<span class="tag neutral">Hidden</span>{% endif %}
+                {% if c.categoria %}<div style="color:var(--ink-soft);font-size:.84rem">{{ c.categoria }}</div>{% endif %}
+                {% if user.rol == 'admin' and c.autor %}
+                  <div style="color:var(--ink-soft);font-size:.8rem">by {{ c.autor }}</div>{% endif %}</td>
+              <td class="num">{{ c.modulos }}<div style="color:var(--ink-soft);font-size:.78rem">{{ c.materiales }} item{{ 's' if c.materiales != 1 }}</div></td>
+              <td>
+                {% if not c.modulos %}
+                  <span class="tag pendiente">No modules</span>
+                {% else %}
+                  {% if c.sin_material %}
+                    <span class="tag pendiente">{{ c.sin_material }} module{{ 's' if c.sin_material != 1 }} with no material</span>
+                  {% endif %}
+                  {% if c.examen_vacio %}
+                    <span class="tag pendiente">{{ c.examen_vacio }} exam{{ 's' if c.examen_vacio != 1 }} with no questions</span>
+                  {% endif %}
+                  {% if not c.sin_material and not c.examen_vacio %}
+                    {# Un módulo sin examen es una configuración válida, no un aviso.
+                       Abreviado «2/2 with exam»: escrito entero ocupaba más que
+                       la columna de acciones y empujaba los botones fuera. #}
+                    <span class="tag {{ 'aprobado' if c.con_examen else 'neutral' }}"
+                          title="{{ c.con_examen }} of {{ c.modulos }} module{{ 's' if c.modulos != 1 }} have an exam">
+                      {{ c.con_examen }}/{{ c.modulos }} with exam</span>
+                  {% endif %}
+                {% endif %}
+              </td>
+              {# Tipo de certificado y vigencia en una sola columna: son el mismo
+                 asunto —cómo queda la constancia— y separados gastaban el ancho
+                 que necesitaban los botones. #}
+              <td>
+                {% if c.cert_tipo == 'signed' %}<span class="tag gold">Signed</span>
+                {% else %}<span class="tag neutral">Unsigned</span>{% endif %}
+                <div style="color:var(--ink-soft);font-size:.78rem;margin-top:3px">
+                  {% if c.one_time %}One time{% else %}{{ c.vigencia_meses }} months{% endif %}
+                </div>
+              </td>
+              {# El estado de la gente, resumido. Lo que hay que atender —quien
+                 perdió y quien va tarde— se ve aquí, sin entrar al curso.
+                 El total de asignados va dentro en vez de en su propia
+                 columna: una columna más empujaba los botones fuera de la
+                 pantalla, y el número solo no dice nada sin el reparto. #}
+              <td class="celda-estado">
+                {% if not c.asignados %}
+                  <span class="hint">Nobody assigned</span>
+                {% else %}
+                  <div class="progreso-curso">
+                    <span class="barra" title="{{ c.aprobados }} of {{ c.asignados }} completed">
+                      <i style="width: {{ (c.aprobados / c.asignados * 100) | round(0) | int }}%"></i>
+                    </span>
+                    <span class="cifra">{{ (c.aprobados / c.asignados * 100) | round(0) | int }}%</span>
+                  </div>
+                  <div class="desglose">
+                    <strong>{{ c.asignados }}</strong> assigned ·
+                    {{ c.aprobados }} done
+                    {%- if c.en_curso %} · {{ c.en_curso }} started{% endif %}
+                    {%- if c.sin_empezar %} · {{ c.sin_empezar }} pending{% endif %}
+                  </div>
+                  {% if c.reprobados or c.vencidos %}
+                    <div class="desglose etiquetas">
+                      {% if c.reprobados %}<span class="tag pendiente">{{ c.reprobados }} not passed</span>{% endif %}
+                      {% if c.vencidos %}<span class="tag danger">⚠ {{ c.vencidos }} overdue</span>{% endif %}
+                    </div>
+                  {% endif %}
+                {% endif %}
+              </td>
+              <td>
+                {% if c.actualizado_en %}
+                  {{ c.actualizado_en | fecha }}
+                  <div style="color:var(--ink-soft);font-size:.8rem">{{ c.editor or '—' }}</div>
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                <div class="fila-acciones row" style="flex-wrap:nowrap">
+                  <a class="btn small" href="{{ url_for('admin.curso_detalle', curso_id=c.id) }}">Open</a>
+                  <details class="menu">
+                    <summary class="btn small secondary">Options ▾</summary>
+                    <div class="menu-lista">
+                      <a class="btn small secondary" href="{{ url_for('admin.previsualizar_curso', curso_id=c.id, volver=request.full_path) }}">Preview as a learner</a>
+                      <form method="post" action="{{ url_for('admin.cambiar_estado_curso', curso_id=c.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="btn small secondary" type="submit">{{ 'Hide from learners' if c.activo else 'Publish' }}</button>
+                      </form>
+                      <hr>
+                      {# Los certificados ya emitidos NO se borran con el curso: son
+                         constancia de algo que ocurrió. El aviso lo dice, y de paso
+                         cuántos hay, que es lo que el instructor necesita saber. #}
+                      <form method="post" action="{{ url_for('admin.eliminar_curso', curso_id=c.id) }}"
+                            onsubmit="return confirm('This deletes the course, its modules, material and assignments.{% if c.certificados %} The {{ c.certificados }} certificate{{ 's' if c.certificados != 1 }} already issued will be kept in the records.{% endif %} Continue?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="btn small danger" type="submit">Delete course</button>
+                      </form>
+                      {% if c.certificados %}
+                        <p class="hint">{{ c.certificados }} certificate{{ 's' if c.certificados != 1 }}
+                           issued · kept if the course is deleted</p>
+                      {% endif %}
+                    </div>
+                  </details>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">No courses yet. Create the first one with the form above.</p>
+  {% endif %}
+</div>
+{% endblock %}
