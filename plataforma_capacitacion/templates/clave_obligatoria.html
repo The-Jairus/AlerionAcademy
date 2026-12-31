@@ -1,0 +1,76 @@
+{# La única pantalla que ve quien entró con una contraseña que le pusieron.
+
+   Usa el mismo marco que el ingreso y no el de la plataforma, a propósito: no
+   hay menú al que ir ni nada más que hacer aquí, y enseñar la navegación
+   completa invita a intentarlo y chocar contra el guardia una y otra vez. #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set your password · {{ settings.get('org_name', 'Alerion Academy') }}</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') ~ '?v=' ~ version_css }}">
+</head>
+<body>
+<div class="signin">
+  <section class="panel">
+    <div>
+      <img class="signin-logo" src="{{ url_for('static', filename='img/logo.png') }}"
+           alt="Alerion Aviation" width="260"
+           style="width:260px;max-width:60%;height:auto;display:block">
+      <span class="kicker">Academy</span>
+      <h1>One last step.</h1>
+      <div class="rule"></div>
+      <p>The password you just used was created by the training department and sent to you by
+         email. Choose your own before you start.</p>
+      <ul class="points">
+        <li>Your certificates are issued in your name</li>
+        <li>Only you should be able to sign in as you</li>
+        <li>It takes ten seconds and you only do it once</li>
+      </ul>
+    </div>
+    <p class="foot">{{ year }} · Alerion Aviation · Internal training platform</p>
+  </section>
+
+  <section class="form-side">
+    <div class="box">
+      <h2>Set your password</h2>
+      <p style="color:var(--ink-soft);font-size:.9rem">
+        Signed in as {{ user.nombre }} · {{ user.email }}</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="alerts">
+            {% for category, text in messages %}
+              <div class="alert {{ category }}">{{ text }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <form method="post" action="{{ url_for('auth.cambiar_clave') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="actual">Temporary password</label>
+        <input id="actual" name="actual" type="password" autocomplete="current-password"
+               required autofocus>
+        <label for="nueva">Your new password</label>
+        <input id="nueva" name="nueva" type="password" minlength="8"
+               autocomplete="new-password" required>
+        <p style="color:var(--ink-soft);font-size:.82rem;margin:-4px 0 14px">
+          At least 8 characters, and different from the temporary one.</p>
+        <button class="btn gold" type="submit">Save and continue</button>
+      </form>
+
+      <form method="post" action="{{ url_for('auth.logout') }}" style="margin-top:14px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn secondary small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </section>
+</div>
+</body>
+</html>

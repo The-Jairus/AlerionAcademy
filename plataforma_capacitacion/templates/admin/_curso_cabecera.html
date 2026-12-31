@@ -1,0 +1,33 @@
+{# Encabezado y pestañas, compartidos por Overview y Settings.
+
+   El curso tenía una sola pantalla con todo encima: módulos, gente, permisos,
+   vigencia, certificado y opiniones, uno detrás de otro. Son dos trabajos
+   distintos —mirar cómo va el curso y cambiar cómo está armado— y mezclados
+   obligaban a bajar por media pantalla de formularios para llegar a una lista
+   de personas, o al revés. Separados, cada pestaña responde una pregunta. #}
+{% macro cabecera(curso, pestana) %}
+<header>
+  <p><a href="{{ url_for('admin.cursos') }}">← Courses</a></p>
+  <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
+    <h1 style="margin:0">{{ curso.titulo }}</h1>
+    <a class="btn gold" href="{{ url_for('admin.previsualizar_curso', curso_id=curso.id, volver=request.full_path) }}">
+      Preview as a learner</a>
+  </div>
+  <p class="hint">{{ curso.categoria or 'No category' }} · {{ curso.horas | round(1) }} h ·
+     {% if curso.one_time %}one-time course, no expiry
+     {% else %}certificate valid for {{ curso.vigencia_meses }} months{% endif %} ·
+     {{ 'signed certificate' if curso.cert_tipo == 'signed' else 'unsigned certificate' }}</p>
+  {% if curso.actualizado_en %}
+    <p class="hint">Last updated {{ curso.actualizado_en | fecha_hora }}{% if curso.actualizado_nombre %}
+      by {{ curso.actualizado_nombre }}{% endif %}.</p>
+  {% endif %}
+  <nav class="pestanas" aria-label="Course sections">
+    <a href="{{ url_for('admin.curso_detalle', curso_id=curso.id) }}"
+       class="{{ 'actual' if pestana == 'overview' }}"
+       {{ 'aria-current=page' if pestana == 'overview' }}>Overview</a>
+    <a href="{{ url_for('admin.curso_ajustes', curso_id=curso.id) }}"
+       class="{{ 'actual' if pestana == 'settings' }}"
+       {{ 'aria-current=page' if pestana == 'settings' }}>Settings</a>
+  </nav>
+</header>
+{% endmacro %}

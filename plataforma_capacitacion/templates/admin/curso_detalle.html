@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% import "admin/_curso_cabecera.html" as cab %}
+{% block title %}{{ curso.titulo }}{% endblock %}
+
+{% block content %}
+{{ cab.cabecera(curso, 'overview') }}
+
+{# El panel del curso: una sola pregunta arriba —¿cómo va?— y debajo el
+   reparto. El anillo y las barras son SVG escrito a mano, sin librería de
+   gráficos: son dos figuras, y traer 300 KB de JavaScript para dibujarlas
+   costaría más en carga que lo que aportan. #}
+<div class="grid dos-paneles">
+  <div class="card">
+    <h2>Overview</h2>
+    <ul class="cifras">
+      <li><span>Completion rate</span><b>{{ panel.tasa }}%</b></li>
+      {% for etiqueta, cuantos in panel.estados %}
+        <li><span>{{ etiqueta }}</span><b>{{ cuantos }}</b></li>
+      {% endfor %}
+      {% if cuenta.vencidos %}
+        <li class="mal"><span>Overdue</span><b>{{ cuenta.vencidos }}</b></li>
+      {% endif %}
+      <li><span>Certificates issued</span><b>{{ certificados }}</b></li>
+      <li><span>Course length</span><b>{{ panel.duracion | duracion }}</b></li>
+      <li><span>Training delivered</span><b>{{ panel.entregado | duracion }}</b></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Learners' progress <span class="resumen">{{ cuenta.total }}</span></h2>
+    {% if cuenta.total %}
+      <div class="anillo">
+        <svg viewBox="0 0 140 78" role="img"
+             aria-label="{% for t in panel.tramos %}{{ t.cuantos }} {{ t.etiqueta }}{{ ', ' if not loop.last }}{% endfor %}">
+          <path d="M 16 70 A 54 54 0 0 1 124 70" fill="none" stroke="var(--line)" stroke-width="16"/>
+          {% for t in panel.tramos %}
+            <path d="M 16 70 A 54 54 0 0 1 124 70" fill="none" stroke-width="16"
+                  class="{{ t.color }}-trazo"
+                  stroke-dasharray="{{ t.largo }} {{ t.resto }}"
+                  stroke-dashoffset="-{{ t.desde }}"/>
+          {% endfor %}
+          <text x="70" y="64" text-anchor="middle" class="anillo-cifra">{{ panel.tasa }}%</text>
+        </svg>
+      </div>
+      <ul class="leyenda">
+        {% for t in panel.tramos %}
+          <li><span class="punto {{ t.color }}"></span>{{ t.etiqueta }} <b>{{ t.cuantos }}</b></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty">Nobody has this course assigned yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Activity <span class="resumen">last 12 weeks</span></h2>
+  {% if panel.actividad.hay %}
+    <div class="actividad" role="img"
+         aria-label="Assignments and completions per week for the last 12 weeks">
+      {% for f in panel.actividad.filas %}
+        <div class="semana" title="Week of {{ f.semana | fecha }}: {{ f.asignados }} assigned, {{ f.completados }} completed">
+          <div class="barras">
+            {% if f.asignados %}<i class="asignado" style="height:{{ f.alto_a }}%"></i>{% endif %}
+            {% if f.completados %}<i class="completado" style="height:{{ f.alto_c }}%"></i>{% endif %}
+          </div>
+          <span class="pie">{{ f.semana | fecha_corta }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    <ul class="leyenda">
+      <li><span class="punto est-curso"></span>Assigned</li>
+      <li><span class="punto est-vigente"></span>Completed</li>
+    </ul>
+  {% else %}
+    <p class="empty">No assignments or completions in the last 12 weeks.</p>
+  {% endif %}
+</div>
+
+{# Quién está haciendo el curso. Va aquí y no solo en Assignments porque es
+   donde el instructor ya está: abre su curso para revisarlo y lo natural es
+   querer ver quién lo tiene, sin salir a otra pantalla a filtrar. #}
+<details class="card plegable" open>
+  <summary><h2>People assigned</h2>
+    <span class="resumen">
+      {% if cuenta.total %}
+        {{ cuenta.total }} assigned ·
+        {{ cuenta.aprobados }} completed{% if cuenta.reprobados %} ·
+        <strong style="color:var(--pending-ink)">{{ cuenta.reprobados }} not passed</strong>{% endif %}
+        {%- if cuenta.vencidos %} · {{ cuenta.vencidos }} overdue{% endif %}
+      {% else %}nobody yet{% endif %}
+    </span>
+  </summary>
+  <div>
+  {# El filtro va por la dirección y no por JavaScript: así el resultado se
+     puede recargar, guardar en favoritos o pasarle a alguien. «Mira estos
+     cinco» es un enlace, no una lista de nombres copiada a mano en un chat.
+     El panel de arriba NO se filtra — sigue contando el curso entero, porque
+     si el anillo cambiara con el filtro dejaría de decir cómo va el curso. #}
+  {% if de_cuantos %}
+    <form method="get" class="filtro-curso">
+      <div>
+        <label for="f_q">Search</label>
+        <input type="search" id="f_q" name="q" value="{{ filtro.q }}"
+               placeholder="Name, email, job title or certificate code">
+      </div>
+      <div>
+        <label for="f_estado">Status</label>
+        <select id="f_estado" name="estado">
+          {% for valor, texto in opciones_estado %}
+            <option value="{{ valor }}" {{ 'selected' if valor == filtro.estado }}>{{ texto }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="f_cert">Certificate</label>
+        <select id="f_cert" name="cert">
+          {% for valor, texto in opciones_cert %}
+            <option value="{{ valor }}" {{ 'selected' if valor == filtro.cert }}>{{ texto }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="f_desde">Due from</label>
+        <input type="date" id="f_desde" name="desde" value="{{ filtro.desde }}">
+      </div>
+      <div>
+        <label for="f_hasta">Due to</label>
+        <input type="date" id="f_hasta" name="hasta" value="{{ filtro.hasta }}">
+      </div>
+      <div class="acciones">
+        <button class="btn small" type="submit">Filter</button>
+        {% if filtrando %}
+          <a class="btn small secondary"
+             href="{{ url_for('admin.curso_detalle', curso_id=curso.id) }}">Clear</a>
+        {% endif %}
+      </div>
+    </form>
+    {% if filtrando %}
+      <p class="hint" style="margin:0 0 12px">
+        Showing <strong>{{ gente | length }}</strong> of {{ de_cuantos }} assigned.
+        The figures above still cover the whole course.</p>
+    {% endif %}
+  {% endif %}
+  {% if not de_cuantos %}
+    <p class="hint">Nobody has this course assigned yet.
+       <a href="{{ url_for('admin.asignaciones') }}">Assign it to someone.</a></p>
+  {% elif not gente %}
+    <p class="empty">Nobody matches that filter.
+       <a href="{{ url_for('admin.curso_detalle', curso_id=curso.id) }}">Clear it</a>
+       to see all {{ de_cuantos }}.</p>
+  {% else %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Person</th><th>Status</th><th class="num">Progress</th><th class="num">Score</th>
+              <th>Due</th><th>Certificate</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for g in gente %}
+            {# Misma regla que en Assignments: rojo claro el que terminó y no pasó. #}
+            <tr class="{{ 'fila-reprobada' if g.a.estado == 'reprobado' }}">
+              <td>
+                <a href="{{ url_for('admin.ficha_usuario', usuario_id=g.a.usuario_id) }}">{{ g.a.usuario }}</a>
+                {% if not g.a.activo %}<span class="sub-dato">inactive</span>{% endif %}
+                {% if g.a.cargo %}<span class="sub-dato">{{ g.a.cargo }}</span>{% endif %}
+                {% for h in g.previas %}
+                  {# Las vueltas anteriores: el registro de que ya lo tuvo y cómo le fue. #}
+                  {# La línea entera enlaza a las respuestas: tras un reinicio
+                     es lo único que queda a la vista de que hubo examen, y es
+                     donde la mirada va a buscarlo. #}
+                  <a class="sub-dato historial"
+                     href="{{ url_for('admin.intentos_asignacion', asignacion_id=g.a.id) }}"
+                     title="See the answers they gave">
+                    Round {{ h.ciclo }}: {{ estados.get(h.estado, h.estado) }}
+                    {%- if h.mejor_puntaje is not none %} · best {{ h.mejor_puntaje | round(0) | int }}/100{% endif %}
+                    {%- if h.intentos %} · {{ h.intentos }} exam attempt{{ 's' if h.intentos != 1 }}{% endif %}
+                    · reset {{ h.cerrado_en | fecha }}{% if h.cerrado_por %} by {{ h.cerrado_por }}{% endif %}
+                  </a>
+                {% endfor %}
+              </td>
+              <td><span class="tag {{ g.a.estado }}">{{ estados.get(g.a.estado, g.a.estado) }}</span></td>
+              <td class="num">{{ g.a.avance | round(0) | int }}%</td>
+              {# Enlace a las respuestas: lo primero que se pregunta cuando
+                 alguien pierde es qué fue lo que contestó. Se cuenta sobre
+                 TODAS las vueltas, porque tras un reinicio la actual está
+                 vacía y los intentos a revisar son los de antes. #}
+              <td class="num">
+                {% if g.a.presentaciones_total %}
+                  <a href="{{ url_for('admin.intentos_asignacion', asignacion_id=g.a.id) }}"
+                     title="See the answers they gave">
+                    {{ g.a.puntaje | round(0) | int if g.a.puntaje is not none else 'Answers' }}</a>
+                  <span class="sub-dato">{{ g.a.presentaciones_total }} attempt{{ 's' if g.a.presentaciones_total != 1 }}</span>
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                {% if g.a.fecha_limite %}
+                  {% if g.vencido %}<span class="tag danger">⚠ {{ g.a.fecha_limite | fecha }}</span>
+                  {% else %}{{ g.a.fecha_limite | fecha }}{% endif %}
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                {% if g.a.certificado %}
+                  <a href="{{ url_for('admin.previsualizar_certificado', codigo=g.a.certificado, volver=request.path) }}">{{ g.a.certificado }}</a>
+                  <span class="sub-dato">{{ g.a.emitido_en | fecha }}</span>
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                <form method="post" action="{{ url_for('admin.reabrir_asignacion', asignacion_id=g.a.id) }}"
+                      onsubmit="return confirm('Reset “{{ curso.titulo }}” for {{ g.a.usuario }}?\n\nThey start again from the first module. This round is kept in their record, with how it ended, and any valid certificate for this course is voided.')">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="btn small secondary" type="submit">Reset</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+  </div>
+</details>
+
+<details class="card plegable">
+  <summary><h2>Learner feedback</h2>
+    {% if resumen_encuesta and resumen_encuesta.n %}
+      <span class="estrellas-fijas">{% for i in range(1, 6) %}{{ '★' if i <= resumen_encuesta.promedio | round(0) | int else '☆' }}{% endfor %}</span>
+      <span class="resumen">
+        {{ resumen_encuesta.promedio | round(1) }} from {{ resumen_encuesta.n }} response{{ 's' if resumen_encuesta.n != 1 }}</span>
+    {% else %}
+      <span class="resumen">No responses yet</span>
+    {% endif %}
+  </summary>
+  <div class="cuerpo">
+  {% if opiniones %}
+    <ul class="opiniones">
+      {% for o in opiniones %}
+        <li>
+          <div class="op-cab">
+            <span class="estrellas-fijas">{% for i in range(1, 6) %}{{ '★' if i <= o.estrellas else '☆' }}{% endfor %}</span>
+            <strong>{{ o.usuario }}</strong>
+            <span class="op-fecha">{{ o.creado_en | fecha }}</span>
+          </div>
+          {% if o.comentario %}<p>{{ o.comentario }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No feedback yet. Learners are asked to rate the course once they complete it,
+       and every response is emailed to you.</p>
+  {% endif %}
+  </div>
+</details>
+
+{# Las dos descargas viven aquí, pegadas a la lista de la que hablan. #}
+<div class="card">
+  <h2>Export this course</h2>
+  <p class="hint">For a migration, an audit, or to cross-check in a spreadsheet who is missing.</p>
+  <div class="row" style="gap:10px;flex-wrap:wrap">
+    <a class="btn secondary" href="{{ url_for('admin.exportar_curso', curso_id=curso.id, formato='xlsx') }}">
+      Download Excel</a>
+    <a class="btn secondary" href="{{ url_for('admin.exportar_curso', curso_id=curso.id, formato='csv') }}">
+      Download CSV</a>
+    {% if certificados %}
+      <a class="btn secondary" href="{{ url_for('admin.certificados_del_curso', curso_id=curso.id) }}">
+        Download {{ certificados }} certificate{{ 's' if certificados != 1 }} (ZIP)</a>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}
